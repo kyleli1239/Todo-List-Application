@@ -3,6 +3,8 @@ from flask import Flask, jsonify, request, abort
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
 
+STATUSES = ('Not Started', 'In Progress', 'Completed', 'Blocked')
+
 app = Flask(__name__)
 CORS(app)
 
@@ -16,15 +18,27 @@ class Item(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     description = db.Column(db.Text, nullable=True)
+    status = db.Column(db.String(20), nullable=False, default='Not Started')
 
     def to_dict(self):
-        return {"id": self.id, "name": self.name, "description": self.description}
+        return {"id": self.id,
+                "name": self.name,
+                "description": self.description,
+                "status": self.status,
+        }
 
 def init_db():
     # Ensure instance directory exists and create tables within the app context
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     with app.app_context():
         db.create_all()
+        columns = {column['name'] for column in db.inspect(db.engine).get_columns('item')}
+        if 'status' not in columns:
+            with db.engine.begin() as connection:
+                connection.execute(db.text(
+                    "ALTER TABLE item ADD COLUMN status VARCHAR(20) "
+                    "NOT NULL DEFAULT 'Not Started'"
+                ))
 
 # Initialize the database at import time (safe for local development)
 init_db()
@@ -40,7 +54,10 @@ def create_item():
     name = data.get('name')
     if not name:
         return jsonify({'error': 'name is required'}), 400
-    item = Item(name=name, description=data.get('description'))
+    status = data.get('status', 'Not Started')
+    if status not in STATUSES:
+        return jsonify({'error': f"status must be one of: {', '.join(STATUSES)}"}), 400
+    item = Item(name=name, description=data.get('description'), status=status)
     db.session.add(item)
     db.session.commit()
     return jsonify(item.to_dict()), 201
@@ -54,6 +71,10 @@ def get_item(item_id):
 def update_item(item_id):
     item = Item.query.get_or_404(item_id)
     data = request.get_json() or {}
+    if 'status' in data:
+        if data['status'] not in STATUSES:
+            return jsonify({'error': f"status must be one of: {', '.join(STATUSES)}"}), 400
+        item.status = data['status']
     item.name = data.get('name', item.name)
     item.description = data.get('description', item.description)
     db.session.commit()
