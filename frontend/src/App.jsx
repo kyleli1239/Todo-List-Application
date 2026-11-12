@@ -42,14 +42,30 @@ export default function App() {
   async function addItem(e) {
     e.preventDefault()
     if (!name.trim()) return
-    await fetch(API, {method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name})})
-    setName('')
-    await loadItems()
+    setError('')
+    try {
+      const response = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name.trim() })
+      })
+      await parseResponse(response)
+      setName('')
+      await loadItems()
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   async function deleteItem(id) {
-    await fetch(`${API}/${id}`, {method: 'DELETE'})
-    await loadItems()
+    setError('')
+    try {
+      const response = await fetch(`${API}/${id}`, { method: 'DELETE' })
+      await parseResponse(response)
+      await loadItems()
+    } catch (err) {
+      setError(err.message)
+    }
   }
 
   async function changeStatus(id, status) {
@@ -74,48 +90,76 @@ export default function App() {
 
   return (
     <div className="container">
-      <h1>Items</h1>
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">TASK TRACKER</p>
+          <h1>Tasks</h1>
+        </div>
+        <span className="task-count">{items.length} {items.length === 1 ? 'task' : 'tasks'}</span>
+      </header>
 
-      {error && (
-        <p className="error-message" role="alert">
-          {error}
-        </p>
-      )}
+      {error && <p className="error-message" role="alert">{error}</p>}
 
-      {loading && (
-        <p className="loading-message" role="status">
-          Loading tasks...
-        </p>
-      )}
-
-      <form onSubmit={addItem}>
+      <form className="add-form" onSubmit={addItem}>
+        <label className="visually-hidden" htmlFor="new-task">New task name</label>
         <input
+          id="new-task"
           value={name}
           onChange={e => setName(e.target.value)}
-          placeholder="New item name"
+          placeholder="What needs to be done?"
         />
-        <button type="submit">Add</button>
+        <button className="button button-primary" type="submit" disabled={loading || !name.trim()}>
+          Add task
+        </button>
       </form>
 
-      <ul>
-        {items.map(it => (
-          <li key={it.id}>
-            <strong>{it.name}</strong> {it.description || ''}
+      {loading && <p className="loading-message" role="status">Loading tasks...</p>}
 
-            <StatusSelect
-              id={`status-${it.id}`}
-              value={it.status}
-              options={STATUSES}
-              onChange={status => changeStatus(it.id, status)}
-              disabled={loading || updatingStatusId === it.id}
-            />
-
-            <button onClick={() => deleteItem(it.id)}>
-              Delete
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="table-wrapper">
+        <table className="task-table">
+          <thead>
+            <tr>
+              <th scope="col">Task</th>
+              <th scope="col">Description</th>
+              <th scope="col">Status</th>
+              <th scope="col"><span className="visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.length === 0 ? (
+              <tr>
+                <td className="empty-state" colSpan="4">
+                  {loading ? 'Loading tasks...' : 'No tasks yet. Add one above to get started.'}
+                </td>
+              </tr>
+            ) : items.map(it => (
+              <tr key={it.id}>
+                <td className="task-name">{it.name}</td>
+                <td className="task-description">{it.description || '—'}</td>
+                <td>
+                  <StatusSelect
+                    id={`status-${it.id}`}
+                    value={it.status}
+                    options={STATUSES}
+                    onChange={status => changeStatus(it.id, status)}
+                    disabled={loading || updatingStatusId === it.id}
+                  />
+                </td>
+                <td className="actions-cell">
+                  <button
+                    className="button button-danger"
+                    type="button"
+                    onClick={() => deleteItem(it.id)}
+                    disabled={loading}
+                  >
+                    Delete
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
