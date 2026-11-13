@@ -4,6 +4,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
 
 STATUSES = ('Not Started', 'In Progress', 'Completed', 'Blocked')
+PRIORITIES = ('Low', 'Medium', 'High', 'Critical')
 
 app = Flask(__name__)
 CORS(app)
@@ -19,13 +20,17 @@ class Item(db.Model):
     name = db.Column(db.String(120), nullable=False)
     description = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='Not Started')
+    priority = db.Column(db.String(20), nullable=False, default='Medium')
 
     def to_dict(self):
-        return {"id": self.id,
-                "name": self.name,
-                "description": self.description,
-                "status": self.status,
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "status": self.status,
+            "priority": self.priority,
         }
+
 
 def init_db():
     # Ensure instance directory exists and create tables within the app context
@@ -33,6 +38,7 @@ def init_db():
     with app.app_context():
         db.create_all()
         columns = {column['name'] for column in db.inspect(db.engine).get_columns('item')}
+
         if 'status' not in columns:
             with db.engine.begin() as connection:
                 connection.execute(db.text(
@@ -40,13 +46,23 @@ def init_db():
                     "NOT NULL DEFAULT 'Not Started'"
                 ))
 
+        if 'priority' not in columns:
+            with db.engine.begin() as connection:
+                connection.execute(db.text(
+                    "ALTER TABLE item ADD COLUMN priority VARCHAR(20) "
+                    "NOT NULL DEFAULT 'Medium'"
+                ))
+
+
 # Initialize the database at import time (safe for local development)
 init_db()
+
 
 @app.route('/api/items', methods=['GET'])
 def list_items():
     items = Item.query.all()
-    return jsonify([i.to_dict() for i in items])
+    return jsonify([item.to_dict() for item in items])
+
 
 @app.route('/api/items', methods=['POST'])
 def create_item():
@@ -54,31 +70,52 @@ def create_item():
     name = data.get('name')
     if not name:
         return jsonify({'error': 'name is required'}), 400
+
     status = data.get('status', 'Not Started')
     if status not in STATUSES:
         return jsonify({'error': f"status must be one of: {', '.join(STATUSES)}"}), 400
-    item = Item(name=name, description=data.get('description'), status=status)
+
+    priority = data.get('priority', 'Medium')
+    if priority not in PRIORITIES:
+        return jsonify({'error': f"priority must be one of: {', '.join(PRIORITIES)}"}), 400
+
+    item = Item(
+        name=name,
+        description=data.get('description'),
+        status=status,
+        priority=priority,
+    )
     db.session.add(item)
     db.session.commit()
     return jsonify(item.to_dict()), 201
+
 
 @app.route('/api/items/<int:item_id>', methods=['GET'])
 def get_item(item_id):
     item = Item.query.get_or_404(item_id)
     return jsonify(item.to_dict())
 
+
 @app.route('/api/items/<int:item_id>', methods=['PUT'])
 def update_item(item_id):
     item = Item.query.get_or_404(item_id)
     data = request.get_json() or {}
+
     if 'status' in data:
         if data['status'] not in STATUSES:
             return jsonify({'error': f"status must be one of: {', '.join(STATUSES)}"}), 400
         item.status = data['status']
+
+    if 'priority' in data:
+        if data['priority'] not in PRIORITIES:
+            return jsonify({'error': f"priority must be one of: {', '.join(PRIORITIES)}"}), 400
+        item.priority = data['priority']
+
     item.name = data.get('name', item.name)
     item.description = data.get('description', item.description)
     db.session.commit()
     return jsonify(item.to_dict())
+
 
 @app.route('/api/items/<int:item_id>', methods=['DELETE'])
 def delete_item(item_id):
@@ -86,6 +123,7 @@ def delete_item(item_id):
     db.session.delete(item)
     db.session.commit()
     return '', 204
+
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=True)
