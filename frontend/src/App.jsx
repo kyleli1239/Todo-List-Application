@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
 import StatusSelect from './StatusSelect'
+import PrioritySelect from './PrioritySelect'
 
 const API = 'http://localhost:5000/api/items'
 const STATUSES = ['Not Started', 'In Progress', 'Completed', 'Blocked']
+const PRIORITIES = ['Low', 'Medium', 'High', 'Critical']
 
 async function parseResponse(response) {
   const data = response.status === 204 ? null : await response.json()
@@ -18,6 +20,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [updatingStatusId, setUpdatingStatusId] = useState(null)
+  const [updatingPriorityId, setUpdatingPriorityId] = useState(null)
 
   useEffect(() => { loadItems() }, [])
 
@@ -30,7 +33,8 @@ export default function App() {
       const data = await parseResponse(response)
       setItems(data.map(item => ({
         ...item,
-        status: item.status || 'Not Started'
+        status: item.status || 'Not Started',
+        priority: item.priority || 'Medium'
       })))
     } catch (err) {
       setError(err.message)
@@ -88,6 +92,26 @@ export default function App() {
     }
   }
 
+  async function changePriority(id, priority) {
+    setError('')
+    setUpdatingPriorityId(id)
+    try {
+      const response = await fetch(`${API}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ priority })
+      })
+      const updatedItem = await parseResponse(response)
+      setItems(currentItems => currentItems.map(item =>
+        item.id === id ? updatedItem : item
+      ))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUpdatingPriorityId(null)
+    }
+  }
+
   return (
     <div className="container">
       <header className="page-header">
@@ -122,13 +146,14 @@ export default function App() {
               <th scope="col">Task</th>
               <th scope="col">Description</th>
               <th scope="col">Status</th>
+              <th scope="col">Priority</th>
               <th scope="col"><span className="visually-hidden">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td className="empty-state" colSpan="4">
+                <td className="empty-state" colSpan="5">
                   {loading ? 'Loading tasks...' : 'No tasks yet. Add one above to get started.'}
                 </td>
               </tr>
@@ -143,6 +168,15 @@ export default function App() {
                     options={STATUSES}
                     onChange={status => changeStatus(it.id, status)}
                     disabled={loading || updatingStatusId === it.id}
+                  />
+                </td>
+                <td>
+                  <PrioritySelect
+                    id={`priority-${it.id}`}
+                    value={it.priority}
+                    options={PRIORITIES}
+                    onChange={priority => changePriority(it.id, priority)}
+                    disabled={loading || updatingPriorityId === it.id}
                   />
                 </td>
                 <td className="actions-cell">
