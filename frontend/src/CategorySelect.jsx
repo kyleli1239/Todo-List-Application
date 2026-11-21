@@ -5,13 +5,14 @@ export default function CategorySelect({ id, value, options, onChange, disabled 
     <select
       id={id}
       className="category-select"
-      value={value}
-      onChange={e => onChange(e.target.value)}
+      value={value ?? ''}
+      onChange={e => onChange(Number(e.target.value))}
       disabled={disabled}
       aria-label="Task category"
     >
+      {value == null && <option value="" disabled>Select category</option>}
       {options.map(option => (
-        <option key={option} value={option}>{option}</option>
+        <option key={option.id} value={option.id}>{option.name}</option>
       ))}
     </select>
   )
