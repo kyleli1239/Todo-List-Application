@@ -242,3 +242,117 @@ h1 {
     padding: 12px;
   }
 }
+
+/* Custom categories */
+.category-panel {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid #e5eaf2;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(31 45 61 / 4%);
+}
+
+.category-panel h2 {
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.category-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.category-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #e8edf7;
+  color: #475569;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.category-chip-custom {
+  background: #eef2ff;
+  color: #304bd0;
+}
+
+.chip-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chip-delete:hover:not(:disabled) {
+  background: #fde2e4;
+  color: #b4232f;
+}
+
+.chip-delete:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(82 110 232 / 18%);
+}
+
+.chip-delete:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.category-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.category-form input {
+  flex: 1;
+  min-width: 180px;
+  padding: 11px 13px;
+  border: 1px solid #d7deea;
+  border-radius: 9px;
+  color: #172033;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.category-form input:focus {
+  border-color: #526ee8;
+  box-shadow: 0 0 0 3px rgb(82 110 232 / 18%);
+}
+
+.category-hint {
+  margin: 10px 0 0;
+  color: #64748b;
+  font-size: 0.8125rem;
+}
+
+.button-secondary {
+  border-color: #d7deea;
+  background: #fff;
+  color: #334155;
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: #f1f4f8;
+}

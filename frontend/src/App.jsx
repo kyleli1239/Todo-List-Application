@@ -21,12 +21,13 @@ export default function App() {
   const [name, setName] = useState('')
   const [categories, setCategories] = useState([])
   const [categoryId, setCategoryId] = useState(null)
+  const [newCategoryName, setNewCategoryName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [updatingStatusId, setUpdatingStatusId] = useState(null)
   const [updatingPriorityId, setUpdatingPriorityId] = useState(null)
   const [updatingCategoryId, setUpdatingCategoryId] = useState(null)
-  const defaultCategoryId = categories.find(c => c.name === 'Other')?.id ?? null
+  const defaultCategoryId = categories.find(c => c.name === 'Other')?.id ?? null // Default category is 'Other'
 
   useEffect(() => { loadItems(); loadCategories() }, [])
 
@@ -53,6 +54,38 @@ export default function App() {
     try {
       const response = await fetch(CATEGORIES_API)
       setCategories(await parseResponse(response))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function addCategory(e) {
+    e.preventDefault()
+    if (!newCategoryName.trim()) return
+    setError('')
+    try {
+      const response = await fetch(CATEGORIES_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newCategoryName.trim() })
+      })
+      const created = await parseResponse(response)
+      setNewCategoryName('')
+      await loadCategories()
+      setCategoryId(created.id)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function deleteCategory(id) {
+    setError('')
+    try {
+      const response = await fetch(`${CATEGORIES_API}/${id}`, { method: 'DELETE' })
+      await parseResponse(response)
+      if (categoryId === id) setCategoryId(null)
+      await loadCategories()
+      await loadItems()
     } catch (err) {
       setError(err.message)
     }
@@ -180,6 +213,43 @@ export default function App() {
           Add task
         </button>
       </form>
+
+      <section className="category-panel" aria-labelledby="category-heading">
+        <h2 id="category-heading">Categories</h2>
+        <ul className="category-list">
+          {categories.map(c => (
+            <li key={c.id} className={c.is_default ? 'category-chip' : 'category-chip category-chip-custom'}>
+              <span>{c.name}</span>
+              {!c.is_default && (
+                <button
+                  className="chip-delete"
+                  type="button"
+                  aria-label={`Delete category ${c.name}`}
+                  onClick={() => deleteCategory(c.id)}
+                  disabled={loading}
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <form className="category-form" onSubmit={addCategory}>
+          <label className="visually-hidden" htmlFor="new-category">New category name</label>
+          <input
+            id="new-category"
+            value={newCategoryName}
+            onChange={e => setNewCategoryName(e.target.value)}
+            placeholder="Create a new category"
+          />
+          <button className="button button-secondary" type="submit" disabled={loading || !newCategoryName.trim()}>
+            Add category
+          </button>
+        </form>
+        <p className="category-hint">
+          Deleting a custom category moves its tasks to Other. The default categories cannot be deleted.
+        </p>
+      </section>
 
       {loading && <p className="loading-message" role="status">Loading tasks...</p>}
 
