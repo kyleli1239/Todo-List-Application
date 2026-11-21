@@ -83,6 +83,7 @@ h1 {
 .add-form input:focus,
 .status-select:focus-visible,
 .priority-select:focus-visible,
+.category-select:focus-visible,
 .button:focus-visible {
   border-color: #526ee8;
   outline: none;
@@ -177,7 +178,8 @@ h1 {
 }
 
 .status-select,
-.priority-select {
+.priority-select,
+.category-select {
   min-width: 145px;
   padding: 9px 32px 9px 11px;
   border: 1px solid #d7deea;
@@ -190,7 +192,8 @@ h1 {
 }
 
 .status-select:disabled,
-.priority-select:disabled {
+.priority-select:disabled,
+.category-select:disabled {
   background-color: #f1f4f8;
   cursor: wait;
 }
