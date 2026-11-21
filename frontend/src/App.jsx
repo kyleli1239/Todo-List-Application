@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import StatusSelect from './StatusSelect'
 import PrioritySelect from './PrioritySelect'
+import CategorySelect from './CategorySelect'
 
 const API = 'http://localhost:5000/api/items'
 const STATUSES = ['Not Started', 'In Progress', 'Completed', 'Blocked']
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical']
+const CATEGORIES = ['University', 'Personal', 'Learning', 'Work', 'Other']
 
 async function parseResponse(response) {
   const data = response.status === 204 ? null : await response.json()
@@ -17,10 +19,12 @@ async function parseResponse(response) {
 export default function App() {
   const [items, setItems] = useState([])
   const [name, setName] = useState('')
+  const [category, setCategory] = useState('Other')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [updatingStatusId, setUpdatingStatusId] = useState(null)
   const [updatingPriorityId, setUpdatingPriorityId] = useState(null)
+  const [updatingCategoryId, setUpdatingCategoryId] = useState(null)
 
   useEffect(() => { loadItems() }, [])
 
@@ -34,7 +38,8 @@ export default function App() {
       setItems(data.map(item => ({
         ...item,
         status: item.status || 'Not Started',
-        priority: item.priority || 'Medium'
+        priority: item.priority || 'Medium',
+        category: item.category || 'Other'
       })))
     } catch (err) {
       setError(err.message)
@@ -51,10 +56,11 @@ export default function App() {
       const response = await fetch(API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim() })
+        body: JSON.stringify({ name: name.trim(), category })
       })
       await parseResponse(response)
       setName('')
+      setCategory('Other')
       await loadItems()
     } catch (err) {
       setError(err.message)
@@ -112,6 +118,26 @@ export default function App() {
     }
   }
 
+  async function changeCategory(id, category) {
+    setError('')
+    setUpdatingCategoryId(id)
+    try {
+      const response = await fetch(`${API}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category })
+      })
+      const updatedItem = await parseResponse(response)
+      setItems(currentItems => currentItems.map(item =>
+        item.id === id ? updatedItem : item
+      ))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setUpdatingCategoryId(null)
+    }
+  }
+
   return (
     <div className="container">
       <header className="page-header">
@@ -132,6 +158,14 @@ export default function App() {
           onChange={e => setName(e.target.value)}
           placeholder="What needs to be done?"
         />
+        <label className="visually-hidden" htmlFor="new-task-category">Task category</label>
+        <CategorySelect
+          id="new-task-category"
+          value={category}
+          options={CATEGORIES}
+          onChange={setCategory}
+          disabled={loading}
+        />
         <button className="button button-primary" type="submit" disabled={loading || !name.trim()}>
           Add task
         </button>
@@ -147,13 +181,14 @@ export default function App() {
               <th scope="col">Description</th>
               <th scope="col">Status</th>
               <th scope="col">Priority</th>
+              <th scope="col">Category</th>
               <th scope="col"><span className="visually-hidden">Actions</span></th>
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
               <tr>
-                <td className="empty-state" colSpan="5">
+                <td className="empty-state" colSpan="6">
                   {loading ? 'Loading tasks...' : 'No tasks yet. Add one above to get started.'}
                 </td>
               </tr>
@@ -177,6 +212,15 @@ export default function App() {
                     options={PRIORITIES}
                     onChange={priority => changePriority(it.id, priority)}
                     disabled={loading || updatingPriorityId === it.id}
+                  />
+                </td>
+                <td>
+                  <CategorySelect
+                    id={`category-${it.id}`}
+                    value={it.category}
+                    options={CATEGORIES}
+                    onChange={category => changeCategory(it.id, category)}
+                    disabled={loading || updatingCategoryId === it.id}
                   />
                 </td>
                 <td className="actions-cell">

@@ -5,6 +5,7 @@ from flask_cors import CORS
 
 STATUSES = ('Not Started', 'In Progress', 'Completed', 'Blocked')
 PRIORITIES = ('Low', 'Medium', 'High', 'Critical')
+CATEGORIES = ('University', 'Personal', 'Learning', 'Work', 'Other')
 
 app = Flask(__name__)
 CORS(app)
@@ -21,6 +22,7 @@ class Item(db.Model):
     description = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='Not Started')
     priority = db.Column(db.String(20), nullable=False, default='Medium')
+    category = db.Column(db.String(20), nullable=False, default='Other')
 
     def to_dict(self):
         return {
@@ -29,6 +31,7 @@ class Item(db.Model):
             "description": self.description,
             "status": self.status,
             "priority": self.priority,
+            "category": self.category,
         }
 
 
@@ -51,6 +54,13 @@ def init_db():
                 connection.execute(db.text(
                     "ALTER TABLE item ADD COLUMN priority VARCHAR(20) "
                     "NOT NULL DEFAULT 'Medium'"
+                ))
+
+        if 'category' not in columns:
+            with db.engine.begin() as connection:
+                connection.execute(db.text(
+                    "ALTER TABLE item ADD COLUMN category VARCHAR(20) "
+                    "NOT NULL DEFAULT 'Other'"
                 ))
 
 
@@ -84,6 +94,7 @@ def create_item():
         description=data.get('description'),
         status=status,
         priority=priority,
+        category=data.get('category', 'Other'),
     )
     db.session.add(item)
     db.session.commit()
@@ -113,6 +124,7 @@ def update_item(item_id):
 
     item.name = data.get('name', item.name)
     item.description = data.get('description', item.description)
+    item.category = data.get('category', item.category)
     db.session.commit()
     return jsonify(item.to_dict())
 
