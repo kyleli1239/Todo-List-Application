@@ -1,4 +1,5 @@
 import os
+import sqlite3
 from flask import Flask, jsonify, request, abort
 from flask_sqlalchemy import SQLAlchemy
 from flask_cors import CORS
@@ -6,6 +7,7 @@ from flask_cors import CORS
 STATUSES = ('Not Started', 'In Progress', 'Completed', 'Blocked')
 PRIORITIES = ('Low', 'Medium', 'High', 'Critical')
 CATEGORIES = ('University', 'Personal', 'Learning', 'Work', 'Other')
+DEFAULT_CATEGORY = 'Other'
 
 app = Flask(__name__)
 CORS(app)
@@ -16,13 +18,26 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
 
+class Category(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(30), unique=True, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "is_default": self.name in CATEGORIES,
+        }
+
+
 class Item(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
     description = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), nullable=False, default='Not Started')
     priority = db.Column(db.String(20), nullable=False, default='Medium')
-    category = db.Column(db.String(20), nullable=False, default='Other')
+    category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=True)
+    category = db.relationship('Category')
 
     def to_dict(self):
         return {
@@ -31,8 +46,18 @@ class Item(db.Model):
             "description": self.description,
             "status": self.status,
             "priority": self.priority,
-            "category": self.category,
+            "category_id": self.category_id,
+            "category": self.category.name if self.category else None,
         }
+
+
+def seed_categories():
+    # Populates the category table in the database with the default categories
+    existing = {category.name for category in Category.query.all()}
+    for name in CATEGORIES:
+        if name not in existing:
+            db.session.add(Category(name=name))
+    db.session.commit()
 
 
 def init_db():
@@ -40,6 +65,7 @@ def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     with app.app_context():
         db.create_all()
+        seed_categories()
         columns = {column['name'] for column in db.inspect(db.engine).get_columns('item')}
 
         if 'status' not in columns:
@@ -56,16 +82,63 @@ def init_db():
                     "NOT NULL DEFAULT 'Medium'"
                 ))
 
-        if 'category' not in columns:
+        if 'category_id' not in columns:
             with db.engine.begin() as connection:
                 connection.execute(db.text(
-                    "ALTER TABLE item ADD COLUMN category VARCHAR(20) "
-                    "NOT NULL DEFAULT 'Other'"
+                    "ALTER TABLE item ADD COLUMN category_id INTEGER "
+                    "REFERENCES category(id)"
                 ))
+                if 'category' in columns:
+                    connection.execute(db.text(
+                        "UPDATE item SET category_id = "
+                        "(SELECT id FROM category WHERE category.name = item.category)"
+                    ))
+                connection.execute(
+                    db.text(
+                        "UPDATE item SET category_id = "
+                        "(SELECT id FROM category WHERE name = :default) "
+                        "WHERE category_id IS NULL"
+                    ),
+                    {"default": DEFAULT_CATEGORY},
+                )
+                # Remove the old text column (DROP COLUMN needs SQLite 3.35 or newer)
+                if 'category' in columns and sqlite3.sqlite_version_info >= (3, 35, 0):
+                    connection.execute(db.text("ALTER TABLE item DROP COLUMN category"))
 
 
 # Initialize the database at import time (safe for local development)
 init_db()
+
+
+@app.route('/api/categories', methods=['GET'])
+def list_categories():
+    categories = Category.query.order_by(Category.id).all()
+    return jsonify([category.to_dict() for category in categories])
+
+
+@app.route('/api/categories', methods=['POST'])
+def create_category():
+    data = request.get_json() or {}
+    category = Category(name=data.get('name'))
+    db.session.add(category)
+    db.session.commit()
+    return jsonify(category.to_dict()), 201
+
+
+@app.route('/api/categories/<int:category_id>', methods=['DELETE'])
+def delete_category(category_id):
+    category = Category.query.get_or_404(category_id)
+
+    # Default categories contained in CATEGORIES cannot be deleted
+    if category.name in CATEGORIES:
+        return jsonify({'error': 'default categories cannot be deleted'}), 403
+
+    # Tasks containing deleted categories automatically get changed to 'Other'
+    default_category = Category.query.filter_by(name=DEFAULT_CATEGORY).first()
+    Item.query.filter_by(category_id=category.id).update({'category_id': default_category.id})
+    db.session.delete(category)
+    db.session.commit()
+    return '', 204
 
 
 @app.route('/api/items', methods=['GET'])
@@ -89,12 +162,16 @@ def create_item():
     if priority not in PRIORITIES:
         return jsonify({'error': f"priority must be one of: {', '.join(PRIORITIES)}"}), 400
 
+    category_id = data.get('category_id')
+    if category_id is None:
+        category_id = Category.query.filter_by(name=DEFAULT_CATEGORY).first().id
+
     item = Item(
         name=name,
         description=data.get('description'),
         status=status,
         priority=priority,
-        category=data.get('category', 'Other'),
+        category_id=category_id,
     )
     db.session.add(item)
     db.session.commit()
@@ -122,9 +199,11 @@ def update_item(item_id):
             return jsonify({'error': f"priority must be one of: {', '.join(PRIORITIES)}"}), 400
         item.priority = data['priority']
 
+    if 'category_id' in data:
+        item.category_id = data['category_id']
+
     item.name = data.get('name', item.name)
     item.description = data.get('description', item.description)
-    item.category = data.get('category', item.category)
     db.session.commit()
     return jsonify(item.to_dict())
 

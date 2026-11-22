@@ -4,9 +4,9 @@ import PrioritySelect from './PrioritySelect'
 import CategorySelect from './CategorySelect'
 
 const API = 'http://localhost:5000/api/items'
+const CATEGORIES_API = 'http://localhost:5000/api/categories'
 const STATUSES = ['Not Started', 'In Progress', 'Completed', 'Blocked']
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical']
-const CATEGORIES = ['University', 'Personal', 'Learning', 'Work', 'Other']
 
 async function parseResponse(response) {
   const data = response.status === 204 ? null : await response.json()
@@ -19,14 +19,17 @@ async function parseResponse(response) {
 export default function App() {
   const [items, setItems] = useState([])
   const [name, setName] = useState('')
-  const [category, setCategory] = useState('Other')
+  const [categories, setCategories] = useState([])
+  const [categoryId, setCategoryId] = useState(null)
+  const [newCategoryName, setNewCategoryName] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [updatingStatusId, setUpdatingStatusId] = useState(null)
   const [updatingPriorityId, setUpdatingPriorityId] = useState(null)
   const [updatingCategoryId, setUpdatingCategoryId] = useState(null)
+  const defaultCategoryId = categories.find(c => c.name === 'Other')?.id ?? null // Default category is 'Other'
 
-  useEffect(() => { loadItems() }, [])
+  useEffect(() => { loadItems(); loadCategories() }, [])
 
   async function loadItems() {
     setLoading(true)
@@ -38,13 +41,53 @@ export default function App() {
       setItems(data.map(item => ({
         ...item,
         status: item.status || 'Not Started',
-        priority: item.priority || 'Medium',
-        category: item.category || 'Other'
+        priority: item.priority || 'Medium'
       })))
     } catch (err) {
       setError(err.message)
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function loadCategories() {
+    try {
+      const response = await fetch(CATEGORIES_API)
+      setCategories(await parseResponse(response))
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function addCategory(e) {
+    e.preventDefault()
+    if (!newCategoryName.trim()) return
+    setError('')
+    try {
+      const response = await fetch(CATEGORIES_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: newCategoryName.trim() })
+      })
+      const created = await parseResponse(response)
+      setNewCategoryName('')
+      await loadCategories()
+      setCategoryId(created.id)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function deleteCategory(id) {
+    setError('')
+    try {
+      const response = await fetch(`${CATEGORIES_API}/${id}`, { method: 'DELETE' })
+      await parseResponse(response)
+      if (categoryId === id) setCategoryId(null)
+      await loadCategories()
+      await loadItems()
+    } catch (err) {
+      setError(err.message)
     }
   }
 
@@ -56,11 +99,11 @@ export default function App() {
       const response = await fetch(API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name.trim(), category })
+        body: JSON.stringify({ name: name.trim(), category_id: categoryId ?? defaultCategoryId })
       })
       await parseResponse(response)
       setName('')
-      setCategory('Other')
+      setCategoryId(null)
       await loadItems()
     } catch (err) {
       setError(err.message)
@@ -118,14 +161,14 @@ export default function App() {
     }
   }
 
-  async function changeCategory(id, category) {
+  async function changeCategory(id, newCategoryId) {
     setError('')
     setUpdatingCategoryId(id)
     try {
       const response = await fetch(`${API}/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category })
+        body: JSON.stringify({ category_id: newCategoryId })
       })
       const updatedItem = await parseResponse(response)
       setItems(currentItems => currentItems.map(item =>
@@ -161,15 +204,52 @@ export default function App() {
         <label className="visually-hidden" htmlFor="new-task-category">Task category</label>
         <CategorySelect
           id="new-task-category"
-          value={category}
-          options={CATEGORIES}
-          onChange={setCategory}
+          value={categoryId ?? defaultCategoryId}
+          options={categories}
+          onChange={setCategoryId}
           disabled={loading}
         />
         <button className="button button-primary" type="submit" disabled={loading || !name.trim()}>
           Add task
         </button>
       </form>
+
+      <section className="category-panel" aria-labelledby="category-heading">
+        <h2 id="category-heading">Categories</h2>
+        <ul className="category-list">
+          {categories.map(c => (
+            <li key={c.id} className={c.is_default ? 'category-chip' : 'category-chip category-chip-custom'}>
+              <span>{c.name}</span>
+              {!c.is_default && (
+                <button
+                  className="chip-delete"
+                  type="button"
+                  aria-label={`Delete category ${c.name}`}
+                  onClick={() => deleteCategory(c.id)}
+                  disabled={loading}
+                >
+                  ×
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        <form className="category-form" onSubmit={addCategory}>
+          <label className="visually-hidden" htmlFor="new-category">New category name</label>
+          <input
+            id="new-category"
+            value={newCategoryName}
+            onChange={e => setNewCategoryName(e.target.value)}
+            placeholder="Create a new category"
+          />
+          <button className="button button-secondary" type="submit" disabled={loading || !newCategoryName.trim()}>
+            Add category
+          </button>
+        </form>
+        <p className="category-hint">
+          Deleting a custom category moves its tasks to Other. The default categories cannot be deleted.
+        </p>
+      </section>
 
       {loading && <p className="loading-message" role="status">Loading tasks...</p>}
 
@@ -217,9 +297,9 @@ export default function App() {
                 <td>
                   <CategorySelect
                     id={`category-${it.id}`}
-                    value={it.category}
-                    options={CATEGORIES}
-                    onChange={category => changeCategory(it.id, category)}
+                    value={it.category_id}
+                    options={categories}
+                    onChange={newId => changeCategory(it.id, newId)}
                     disabled={loading || updatingCategoryId === it.id}
                   />
                 </td>
