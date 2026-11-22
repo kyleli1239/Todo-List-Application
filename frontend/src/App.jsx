@@ -7,6 +7,9 @@ const API = 'http://localhost:5000/api/items'
 const CATEGORIES_API = 'http://localhost:5000/api/categories'
 const STATUSES = ['Not Started', 'In Progress', 'Completed', 'Blocked']
 const PRIORITIES = ['Low', 'Medium', 'High', 'Critical']
+const MAX_TASK_NAME_LENGTH = 30
+const MAX_CATEGORY_NAME_LENGTH = 30
+const MAX_CUSTOM_CATEGORIES = 8
 
 async function parseResponse(response) {
   const data = response.status === 204 ? null : await response.json()
@@ -27,7 +30,9 @@ export default function App() {
   const [updatingStatusId, setUpdatingStatusId] = useState(null)
   const [updatingPriorityId, setUpdatingPriorityId] = useState(null)
   const [updatingCategoryId, setUpdatingCategoryId] = useState(null)
-  const defaultCategoryId = categories.find(c => c.name === 'Other')?.id ?? null // Default category is 'Other'
+  const defaultCategoryId = categories.find(c => c.name === 'Other')?.id ?? null // Default category is Other
+  const customCategoryCount = categories.filter(category => !category.is_default).length
+  const customCategoryLimitReached = customCategoryCount >= MAX_CUSTOM_CATEGORIES
 
   useEffect(() => { loadItems(); loadCategories() }, [])
 
@@ -61,7 +66,18 @@ export default function App() {
 
   async function addCategory(e) {
     e.preventDefault()
-    if (!newCategoryName.trim()) return
+    if (!newCategoryName.trim()) {
+      setError('Category name is required.')
+      return
+    }
+    if (newCategoryName.trim().length > MAX_CATEGORY_NAME_LENGTH) {
+      setError(`Category name must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`)
+      return
+    }
+    if (customCategoryLimitReached) {
+      setError(`You can create a maximum of ${MAX_CUSTOM_CATEGORIES} custom categories.`)
+      return
+    }
     setError('')
     try {
       const response = await fetch(CATEGORIES_API, {
@@ -93,7 +109,14 @@ export default function App() {
 
   async function addItem(e) {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name.trim()) {
+      setError('Task name is required.')
+      return
+    }
+    if (name.trim().length > MAX_TASK_NAME_LENGTH) {
+      setError(`Task name must be ${MAX_TASK_NAME_LENGTH} characters or fewer.`)
+      return
+    }
     setError('')
     try {
       const response = await fetch(API, {
@@ -200,6 +223,8 @@ export default function App() {
           value={name}
           onChange={e => setName(e.target.value)}
           placeholder="What needs to be done?"
+          maxLength={MAX_TASK_NAME_LENGTH}
+          required
         />
         <label className="visually-hidden" htmlFor="new-task-category">Task category</label>
         <CategorySelect
@@ -209,6 +234,9 @@ export default function App() {
           onChange={setCategoryId}
           disabled={loading}
         />
+        <span className="character-count" aria-live="polite">
+          {name.length}/{MAX_TASK_NAME_LENGTH}
+        </span>
         <button className="button button-primary" type="submit" disabled={loading || !name.trim()}>
           Add task
         </button>
@@ -241,13 +269,23 @@ export default function App() {
             value={newCategoryName}
             onChange={e => setNewCategoryName(e.target.value)}
             placeholder="Create a new category"
+            maxLength={MAX_CATEGORY_NAME_LENGTH}
+            required
           />
-          <button className="button button-secondary" type="submit" disabled={loading || !newCategoryName.trim()}>
+          <span className="character-count" aria-live="polite">
+            {newCategoryName.length}/{MAX_CATEGORY_NAME_LENGTH}
+          </span>
+          <button
+            className="button button-secondary"
+            type="submit"
+            disabled={loading || !newCategoryName.trim() || customCategoryLimitReached}
+          >
             Add category
           </button>
         </form>
         <p className="category-hint">
-          Deleting a custom category moves its tasks to Other. The default categories cannot be deleted.
+          {customCategoryCount} of {MAX_CUSTOM_CATEGORIES} custom categories used.
+          Deleting a custom category moves its tasks to Other. Default categories cannot be deleted.
         </p>
       </section>
 
