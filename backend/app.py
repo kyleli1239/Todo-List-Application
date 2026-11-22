@@ -26,6 +26,7 @@ class Category(db.Model):
         return {
             "id": self.id,
             "name": self.name,
+            "is_default": self.name in CATEGORIES,
         }
 
 
@@ -51,7 +52,7 @@ class Item(db.Model):
 
 
 def seed_categories():
-    # The category list is fixed, so make sure every category exists in the table
+    # Populates the category table in the database with the default categories
     existing = {category.name for category in Category.query.all()}
     for name in CATEGORIES:
         if name not in existing:
@@ -88,12 +89,10 @@ def init_db():
                     "REFERENCES category(id)"
                 ))
                 if 'category' in columns:
-                    # Carry over categories stored as text by the earlier version
                     connection.execute(db.text(
                         "UPDATE item SET category_id = "
                         "(SELECT id FROM category WHERE category.name = item.category)"
                     ))
-                # Anything without a match gets the default category
                 connection.execute(
                     db.text(
                         "UPDATE item SET category_id = "
@@ -115,6 +114,31 @@ init_db()
 def list_categories():
     categories = Category.query.order_by(Category.id).all()
     return jsonify([category.to_dict() for category in categories])
+
+
+@app.route('/api/categories', methods=['POST'])
+def create_category():
+    data = request.get_json() or {}
+    category = Category(name=data.get('name'))
+    db.session.add(category)
+    db.session.commit()
+    return jsonify(category.to_dict()), 201
+
+
+@app.route('/api/categories/<int:category_id>', methods=['DELETE'])
+def delete_category(category_id):
+    category = Category.query.get_or_404(category_id)
+
+    # Default categories contained in CATEGORIES cannot be deleted
+    if category.name in CATEGORIES:
+        return jsonify({'error': 'default categories cannot be deleted'}), 403
+
+    # Tasks containing deleted categories automatically get changed to 'Other'
+    default_category = Category.query.filter_by(name=DEFAULT_CATEGORY).first()
+    Item.query.filter_by(category_id=category.id).update({'category_id': default_category.id})
+    db.session.delete(category)
+    db.session.commit()
+    return '', 204
 
 
 @app.route('/api/items', methods=['GET'])
