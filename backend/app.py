@@ -114,6 +114,8 @@ def init_db():
                     connection.execute(db.text("ALTER TABLE item DROP COLUMN category"))
 
 
+init_db()
+
 def get_json_object():
     # Error returned if body is not a valid JSON object
     if not request.is_json:
