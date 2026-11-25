@@ -2,7 +2,7 @@
 
 ## 1. Purpose and scope
 
-This document describes the initial threat model for the Todo List application.
+This document describes the threat model for the Todo List application. The scope covers the React frontend, Flask REST API and SQLite database in the current development version.
 
 ## 2. System overview
 
@@ -10,6 +10,7 @@ Application consists of:
 
 - React frontend (User interaction through a web browser)
 - Flask backend
+- SQL database
 
 ## 3. Assumptions and exclusions
 
@@ -80,35 +81,13 @@ Entry points:
 
 ## 6. Data-flow diagram
 
-WIP (starting mermaid structure given in Week 2 SSD lab)
+![Data-flow diagram](images/DFD.png)
 
-```mermaid
-flowchart LR
-U[Application user]
-subgraph B1[Browser trust context]
-R[React user interface]
-end
-subgraph B2[Backend trust context]
-A[Flask API]
-D[(SQLite database)]
-end
-U-->|task input and actions| R
-R-->|HTTP requests with JSON| A
-A-->|HTTP responses with JSON| R
-A-->|queries and updates| D
-D-->|stored task records| A
-```
+## 7. STRIDE threat model
 
-## 7. Threat register
+![Data-flow diagram](images/STRIDE.png)
 
-WIP
-
-
-## 8. Security requirements and BDD scenarios
-
-WIP
-
-## 9. Review triggers
+## 8. Review triggers
 
 Should be reviewed when:
 
@@ -119,6 +98,6 @@ Should be reviewed when:
 - A significant vulnerability, incident or test finding
 - A change to assumptions about users, network exposure or hosting.
 
-## 10. Framework mapping and references
+## 9. Framework mapping and references
 
-WIP
+The STRIDE framework was used to organise threats into six categories: Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service and Elevation of Privilege.
